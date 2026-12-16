@@ -1,10 +1,10 @@
 {
   "flightdeck.css": {
-    "file": "flightdeck-a9144fe69881.css",
-    "digest": "a9144fe69881",
-    "sha256": "a9144fe6988181da79c000d89c826bfbaa02ce2a932d672b69f858698a1e62d0",
+    "file": "flightdeck-af5e50226b77.css",
+    "digest": "af5e50226b77",
+    "sha256": "af5e50226b77783a84450b7855b631970249689ce330b2a0ca811c61ec68b63d",
     "content_type": "text/css; charset=utf-8",
-    "size": 31867
+    "size": 32536
   },
   "flightdeck.js": {
     "file": "flightdeck-30004819780c.js",

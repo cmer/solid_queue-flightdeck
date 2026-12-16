@@ -2,6 +2,7 @@
 
 require "test_helper"
 require "open3"
+require "tmpdir"
 
 class Flightdeck::BootTest < ActiveSupport::TestCase
   PROBE = File.expand_path("support/probe.rb", __dir__)
@@ -67,6 +68,28 @@ class Flightdeck::BootTest < ActiveSupport::TestCase
     assert_equal 401, result["with_host_token"]
   end
 
+  test "without the batches migration, batches stay hidden and ordinary pages still render" do
+    Dir.mktmpdir do |dir|
+      db_path = File.join(dir, "unmigrated.sqlite3")
+      result = probe(
+        "DATABASE_URL" => "sqlite3:#{db_path}",
+        "FLIGHTDECK_USERNAME" => "pilot",
+        "FLIGHTDECK_PASSWORD" => "secret",
+        "FLIGHTDECK_PROBE_UNMIGRATED_BATCHES" => "1"
+      )
+
+      assert result["booted"], "dummy app failed to boot: #{result["error"]} #{result["backtrace"]}"
+      assert_nil result["error"], "unmigrated probe failed: #{result["error"]} #{result["backtrace"]}"
+      refute result["batches_available"]
+      assert_equal 200, result["jobs_status"]
+      refute result["jobs_has_batches_link"]
+      assert_equal 200, result["job_show_status"]
+      refute result["job_show_has_part_of"]
+      assert_equal 302, result["batches_status"]
+      assert_match(%r{/flightdeck/\z}, result["batches_location"])
+    end
+  end
+
   private
     def probe(env = {})
       base = {
@@ -76,7 +99,8 @@ class Flightdeck::BootTest < ActiveSupport::TestCase
         "FLIGHTDECK_TEST_BASE_CONTROLLER" => nil,
         "FLIGHTDECK_TEST_NAMESPACED_MOUNT" => nil,
         "FLIGHTDECK_PROBE_REQUEST" => nil,
-        "FLIGHTDECK_PROBE_MOUNT" => nil
+        "FLIGHTDECK_PROBE_MOUNT" => nil,
+        "FLIGHTDECK_PROBE_UNMIGRATED_BATCHES" => nil
       }
 
       stdout, stderr, status = Open3.capture3(base.merge(env), RbConfig.ruby, PROBE)

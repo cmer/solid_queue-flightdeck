@@ -30,7 +30,10 @@ gem "solid_queue-flightdeck"
 ```
 
 No migrations, no asset configuration. Requires Ruby >= 3.1, Rails >= 7.1 and
-Solid Queue >= 1.0.
+Solid Queue >= 1.0. The Batches page appears when the host is on Solid Queue
+1.7+ **and** has run the optional batches migration (`bin/rails solid_queue:update`
+and `bin/rails db:migrate`). Hosts on older Solid Queue, or that have not
+migrated yet, see the rest of the dashboard unchanged.
 
 ## Mounting
 
@@ -203,8 +206,9 @@ Failed jobs are unaffected: Solid Queue never purges them automatically.
 
 Works unchanged. Flightdeck carries its own cookies, session
 (`_flightdeck_session`) and flash as engine-local middleware wrapping only its
-own routes — your middleware stack is untouched. The whole suite runs a second
-time in API-only mode.
+own routes — your middleware stack is untouched. In an app that already has a
+session, Flightdeck uses yours and sets no cookie of its own. The whole suite
+runs a second time in API-only mode.
 
 ## Solid Queue on a separate database
 
