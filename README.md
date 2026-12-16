@@ -173,16 +173,22 @@ end
 ```
 
 The file has to be present wherever the dashboard runs, so check that your
-deploy doesn't leave `.github` out. Each class is matched by the file that
-defines it, which means loading the class. A class that can't be loaded, or is
-defined outside the repo (`ActionMailer::MailDeliveryJob`), shows as Unowned.
+deploy doesn't leave `.github` out. Patterns follow GitHub's CODEOWNERS rules
+(GitLab `[Section]` headers are ignored).
+
+Class names are matched to files through Rails's autoload paths without loading
+untrusted class names from the queue database; constants that are already loaded
+in memory fall back to `const_source_location` without triggering autoloading. A
+class whose file can't be found inside the repo (`ActionMailer::MailDeliveryJob`,
+or a class deleted since it failed) shows as Unowned.
 
 Filter by owner with the chips, and search by any part of the class name. Class
 names and counts open the Failed list, filtered to that class and time window;
 "Retry all matching" and "Discard all matching" there stay inside that window.
 
-Counts cover jobs that are still failed: Solid Queue deletes a failed execution
-when its job is retried or discarded, so this isn't a history of failures.
+Counts cover jobs that are still failed (capped at the most recent `count_cap`
+failures): Solid Queue deletes a failed execution when its job is retried or
+discarded, so this isn't a history of failures.
 
 ## Chart history and job retention
 

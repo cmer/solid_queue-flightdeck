@@ -9,7 +9,7 @@ module Flightdeck
 
     private
       def owner_filters
-        { owner: params[:owner].to_s.presence, q: params[:q].to_s.strip.presence }
+        { owner: scalar_param(params[:owner]), q: scalar_param(params[:q])&.strip&.presence }
       end
   end
 end

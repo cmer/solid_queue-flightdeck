@@ -56,13 +56,34 @@ class Flightdeck::OwnersTest < FlightdeckIntegrationTest
     assert_select "turbo-frame#fd-owners[data-refresh-url-value=?]", "/flightdeck/owners?owner=billing"
   end
 
-  test "a malformed owner parameter finds nothing rather than failing" do
+  test "malformed non-scalar owner and search parameters are ignored rather than failing" do
     configure
     create_failed_job(class_name: "Billing::ChargeSubscriptionJob")
 
-    get_fd "/flightdeck/owners", params: { owner: { nested: "x" } }
+    get_fd "/flightdeck/owners", params: { owner: { nested: "x" }, q: [ "charge" ] }
 
     assert_response :success
+    assert_select "td.cls", text: "Billing::ChargeSubscriptionJob"
+    assert_select ".fd-chip", text: /nested/, count: 0
+
+    get_fd "/flightdeck/owners", params: { owner: [ "billing" ] }
+
+    assert_response :success
+    assert_select "td.cls", text: "Billing::ChargeSubscriptionJob"
+  end
+
+  test "shows when failure counts are capped at count_cap" do
+    configure
+    3.times { create_failed_job(class_name: "Billing::ChargeSubscriptionJob") }
+    original_cap = Flightdeck.config.count_cap
+    Flightdeck.config.count_cap = 2
+
+    get_fd "/flightdeck/owners"
+
+    assert_response :success
+    assert_includes response.body, "Most recent 2 failed jobs"
+  ensure
+    Flightdeck.config.count_cap = original_cap
   end
 
   test "class names and non-zero counts open the failed list, filtered" do

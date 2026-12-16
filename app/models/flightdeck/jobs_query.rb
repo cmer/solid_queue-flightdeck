@@ -39,12 +39,12 @@ module Flightdeck
     def initialize(state: :all, class_name: nil, queue_name: nil, q: nil, batch_id: nil, failed_within: nil,
                    before_id: nil, limit: nil, count_cap: nil)
       @state = normalize_state(state)
-      @class_name = class_name.presence
-      @queue_name = queue_name.presence
-      @q = q.presence
-      @batch_id = batch_id.presence && Integer(batch_id, exception: false)
-      @failed_within = failed_within.presence_in(FAILED_WINDOWS.keys)
-      @before_id = before_id.presence && Integer(before_id, exception: false)
+      @class_name = scalar_string(class_name)
+      @queue_name = scalar_string(queue_name)
+      @q = scalar_string(q)
+      @batch_id = scalar_integer(batch_id)
+      @failed_within = scalar_string(failed_within)&.presence_in(FAILED_WINDOWS.keys)
+      @before_id = scalar_integer(before_id)
       @limit = (limit || Flightdeck.config.per_page).to_i.clamp(1, 200)
       @count_cap = (count_cap || Flightdeck.config.count_cap).to_i
     end
@@ -112,10 +112,25 @@ module Flightdeck
       end
 
       def normalize_state(value)
-        state = value.presence&.to_sym || :all
+        return :all if value.blank?
+        raise InvalidState, "unknown job state #{value.inspect}" unless value.is_a?(String) || value.is_a?(Symbol)
+
+        state = value.to_sym
         raise InvalidState, "unknown job state #{value.inspect}" unless STATES.include?(state)
 
         state
+      end
+
+      def scalar_string(value)
+        return nil unless value.is_a?(String) || value.is_a?(Symbol)
+
+        value.to_s.presence
+      end
+
+      def scalar_integer(value)
+        return nil unless value.is_a?(Integer) || value.is_a?(String)
+
+        Integer(value, exception: false)
       end
 
       def build_rows
@@ -226,7 +241,7 @@ module Flightdeck
       # Only failed jobs can have failed recently, so every other state is empty
       # and the tabs add up.
       def apply_failed_within(relation)
-        recent = SolidQueue::FailedExecution.where(created_at: (Time.current - FAILED_WINDOWS.fetch(failed_within))..)
+        recent = SolidQueue::FailedExecution.where(created_at: (Time.current.utc - FAILED_WINDOWS.fetch(failed_within))..)
 
         case state
         when :failed then relation.merge(recent)

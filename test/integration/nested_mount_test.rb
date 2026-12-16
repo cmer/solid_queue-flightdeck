@@ -75,13 +75,33 @@ class Flightdeck::NestedMountTest < FlightdeckIntegrationTest
 
   test "every page under the nested mount keeps its links inside it" do
     seed_everything
+    Flightdeck.config.codeowners_path = ".github/CODEOWNERS"
 
-    %w[/ /jobs /jobs?state=failed /batches /queues /processes /recurring_tasks].each do |path|
+    %w[/ /jobs /jobs?state=failed /owners /batches /queues /processes /recurring_tasks].each do |path|
       get_fd "#{MOUNT}#{path}"
 
       assert_response :success, "#{MOUNT}#{path} did not render"
       assert_no_bare_mount_urls response.body, "#{MOUNT}#{path}"
     end
+  end
+
+  test "the owners page keeps its search form, chips, links, and refresh URL inside the nested mount" do
+    Flightdeck.config.codeowners_path = ".github/CODEOWNERS"
+    create_failed_job(class_name: "Billing::ChargeSubscriptionJob", failed_at: 20.minutes.ago)
+
+    get_fd "#{MOUNT}/owners", params: { owner: "billing", q: "charge" }
+
+    assert_response :success
+    assert_no_bare_mount_urls response.body, "the owners page"
+    assert_select "form.fd-filterbar[action=?]", "#{MOUNT}/owners"
+    assert_select "a.fd-chip[href=?]", "#{MOUNT}/owners?owner=billing"
+    assert_select "td.cls a[href^=?]", "#{MOUNT}/jobs?"
+    assert_select "turbo-frame#fd-owners[data-refresh-url-value=?]", "#{MOUNT}/owners?owner=billing&q=charge"
+
+    get_fd "#{RENAMED_MOUNT}/owners"
+    assert_response :success
+    assert_select "form.fd-filterbar[action=?]", "#{RENAMED_MOUNT}/owners"
+    assert_select "td.cls a[href^=?]", "#{RENAMED_MOUNT}/jobs?"
   end
 
   test "form actions are prefixed with the nested mount" do

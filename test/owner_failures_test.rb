@@ -105,15 +105,34 @@ class Flightdeck::OwnerFailuresTest < ActiveSupport::TestCase
     assert_equal [ [ "billing", 0 ], [ "Unowned", 1 ] ], report(owner: "billing", q: "nobody").owner_totals.to_a
   end
 
+  test "counts are bounded by count_cap and report when capped" do
+    3.times { create_failed_job(class_name: BILLING, failed_at: 2.hours.ago) }
+    2.times { create_failed_job(class_name: NOTIFICATIONS, failed_at: 10.minutes.ago) }
+
+    capped = report(count_cap: 3)
+    assert capped.capped?
+    assert_equal 3, capped.total
+    assert_equal({ NOTIFICATIONS => 2, BILLING => 1 }, capped.rows.to_h { |row| [ row.class_name, row.total ] })
+
+    uncapped = report(count_cap: 10)
+    refute uncapped.capped?
+    assert_equal 5, uncapped.total
+  end
+
+  test "non-scalar owner and q filters are ignored rather than raising" do
+    create_failed_job(class_name: BILLING)
+
+    filtered = report(owner: [ "billing" ], q: { nested: "charge" })
+
+    assert_nil filtered.owner
+    assert_nil filtered.q
+    assert_equal [ BILLING ], filtered.rows.map(&:class_name)
+  end
+
   test "counting never selects the arguments or error columns" do
     create_failed_job(class_name: BILLING)
 
-    statements = []
-    subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") do |*, payload|
-      statements << payload[:sql] unless payload[:name] == "SCHEMA"
-    end
-    report.rows
-    ActiveSupport::Notifications.unsubscribe(subscriber)
+    statements = capture_sql { report.rows }
 
     assert statements.any?
     statements.each { |sql| refute_match(/\b(arguments|error)\b/i, sql) }

@@ -234,4 +234,36 @@ class Flightdeck::JobsTest < FlightdeckIntegrationTest
     assert_response :success
     assert_select "form[action*=?]", "failed_within", count: 0
   end
+
+  test "pagination links preserve class_name and failed_within filters" do
+    4.times { create_failed_job(class_name: "AlphaJob", failed_at: 20.minutes.ago) }
+    original_per_page = Flightdeck.config.per_page
+    Flightdeck.config.per_page = 2
+
+    get_fd "/flightdeck/jobs?state=failed&class_name=AlphaJob&failed_within=1h"
+
+    assert_response :success
+    assert_select ".fd-pager a[href*='class_name=AlphaJob'][href*='failed_within=1h'][href*='before_id=']", 1
+  ensure
+    Flightdeck.config.per_page = original_per_page
+  end
+
+  test "non-scalar filter and state parameters never raise" do
+    create_failed_job(class_name: "AlphaJob", failed_at: 20.minutes.ago)
+
+    get_fd "/flightdeck/jobs", params: {
+      state: "failed",
+      class_name: [ "AlphaJob" ],
+      queue_name: [ "default" ],
+      q: [ "Alpha" ],
+      failed_within: [ "1h" ]
+    }
+
+    assert_response :success
+    assert_select "td.cls a", text: "AlphaJob"
+
+    get_fd "/flightdeck/jobs", params: { state: [ "failed" ] }
+
+    assert_redirected_to "/flightdeck/jobs"
+  end
 end

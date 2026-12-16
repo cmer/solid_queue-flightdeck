@@ -130,6 +130,40 @@ class Flightdeck::JobsQueryTest < ActiveSupport::TestCase
     assert_equal 1, Flightdeck::JobsQuery.new(state: :failed, failed_within: "3h").count
   end
 
+  test "failed_within composes with batch_id" do
+    batch = create_batch(total_jobs: 2)
+    recent = create_failed_job(class_name: "AlphaJob", failed_at: 30.minutes.ago)
+    older = create_failed_job(class_name: "AlphaJob", failed_at: 2.hours.ago)
+    outside = create_failed_job(class_name: "AlphaJob", failed_at: 30.minutes.ago)
+    add_to_batch(batch, recent)
+    add_to_batch(batch, older)
+
+    query = Flightdeck::JobsQuery.new(state: :failed, batch_id: batch.id, failed_within: "1h")
+
+    assert_equal [ recent.id ], query.rows.map(&:id)
+    assert_equal 1, query.count
+    refute_includes query.rows.map(&:id), outside.id
+  end
+
+  test "non-scalar filter parameters are ignored and non-scalar state raises InvalidState" do
+    job = create_failed_job(class_name: "AlphaJob")
+
+    assert_raises(Flightdeck::JobsQuery::InvalidState) { Flightdeck::JobsQuery.new(state: [ "failed" ]) }
+
+    query = Flightdeck::JobsQuery.new(
+      state: :failed,
+      class_name: [ "AlphaJob" ],
+      queue_name: { a: "default" },
+      q: [ "Alpha" ],
+      failed_within: [ "1h" ],
+      batch_id: [ "1" ],
+      before_id: [ "999" ]
+    )
+
+    assert_equal [ job.id ], query.rows.map(&:id)
+    refute query.filters?
+  end
+
   test "keyset pagination walks pages without overlap or gaps" do
     jobs = 7.times.map { create_ready_job }
     expected = jobs.map(&:id).sort.reverse

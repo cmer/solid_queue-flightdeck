@@ -14,7 +14,13 @@
 <div class="fd-card">
   <div class="fd-card-hd">
     <h3>Failed jobs by class</h3>
-    <span class="sub">Still failed; retried and discarded jobs drop out</span>
+    <span class="sub">
+      <% if failures.capped? %>
+        Most recent <%= number_with_delimiter(failures.count_cap) %> failed jobs; retried and discarded jobs drop out
+      <% else %>
+        Still failed; retried and discarded jobs drop out
+      <% end %>
+    </span>
   </div>
   <div class="fd-scroll-x">
     <table class="fd-data">

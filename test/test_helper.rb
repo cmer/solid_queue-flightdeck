@@ -30,11 +30,14 @@ module Flightdeck
       @__flightdeck_http_basic = Flightdeck.config.http_basic
       @__flightdeck_base_controller = Flightdeck.config.base_controller_class
       @__flightdeck_skip_authentication = Flightdeck.config.skip_authentication
+      @__flightdeck_codeowners_path = Flightdeck.config.codeowners_path
 
       BASIC_ENV_KEYS.each { |key| ENV.delete(key) }
       Flightdeck.config.http_basic = nil
       Flightdeck.config.base_controller_class = nil
       Flightdeck.config.skip_authentication = false
+      Flightdeck.config.codeowners_path = nil
+      Flightdeck::Codeowners.reset!
     end
 
     def after_teardown
@@ -42,6 +45,8 @@ module Flightdeck
       Flightdeck.config.http_basic = @__flightdeck_http_basic
       Flightdeck.config.base_controller_class = @__flightdeck_base_controller
       Flightdeck.config.skip_authentication = @__flightdeck_skip_authentication
+      Flightdeck.config.codeowners_path = @__flightdeck_codeowners_path
+      Flightdeck::Codeowners.reset!
       super
     end
 

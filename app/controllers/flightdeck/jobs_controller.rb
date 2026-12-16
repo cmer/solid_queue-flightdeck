@@ -18,8 +18,12 @@ module Flightdeck
 
     private
       def state_param
-        value = params[:state].presence&.to_sym || :all
-        raise JobsQuery::InvalidState, "unknown job state #{params[:state].inspect}" unless JobsQuery::STATES.include?(value)
+        raw = params[:state]
+        return :all if raw.blank?
+        raise JobsQuery::InvalidState, "unknown job state #{raw.inspect}" unless raw.is_a?(String)
+
+        value = raw.to_sym
+        raise JobsQuery::InvalidState, "unknown job state #{raw.inspect}" unless JobsQuery::STATES.include?(value)
 
         value
       end

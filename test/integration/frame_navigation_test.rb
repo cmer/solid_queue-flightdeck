@@ -93,11 +93,25 @@ class Flightdeck::FrameNavigationTest < FlightdeckIntegrationTest
     assert_select "turbo-frame#fd-batch[target=_top]", 1
   end
 
+  test "the owners frame lets its links escape in both configured and unconfigured states" do
+    get_fd "/flightdeck/owners"
+    assert_select "turbo-frame#fd-owners[target=_top]", 1
+
+    Flightdeck.config.codeowners_path = ".github/CODEOWNERS"
+    create_failed_job(class_name: "Billing::ChargeSubscriptionJob", failed_at: 20.minutes.ago)
+
+    get_fd "/flightdeck/owners"
+    assert_select "turbo-frame#fd-owners[target=_top]", 1
+    assert_select "turbo-frame#fd-owners a[href]", minimum: 3
+  end
+
   # The actual failure mode: a link's destination has no frame with its id.
   test "no link inside a frame points at a page that lacks that frame" do
     seed_everything
+    Flightdeck.config.codeowners_path = ".github/CODEOWNERS"
 
-    ([ "/flightdeck/jobs", "/flightdeck/jobs?state=failed", "/flightdeck/batches" ] + TOP_LEVEL_FRAMES.keys).each do |path|
+    ([ "/flightdeck/jobs", "/flightdeck/jobs?state=failed", "/flightdeck/batches", "/flightdeck/owners" ] +
+      TOP_LEVEL_FRAMES.keys).each do |path|
       get_fd path
       document = Nokogiri::HTML(response.body)
 

@@ -23,17 +23,13 @@ class FlightdeckSeeder
     "low"      => %w[ImageVariantJob Reports::DailyDigestJob CleanupSessionsJob]
   }.freeze
 
-  # Named to overlap on the Owners page: `Sync`, `Export` and `Report` cut across
-  # teams, and test/dummy/.github/CODEOWNERS gives many of these two owners.
+  # Named to exercise single, shared, individual, and explicitly unowned
+  # CODEOWNERS rules on the Owners page.
   OWNED_FAILURES = %w[
-    Billing::SyncInvoicesJob Billing::RefundOrderJob
-    Finance::SyncLedgerJob Finance::ExportReportJob
-    Sales::SyncLeadsJob Sales::ExportReportJob Sales::SendQuoteEmailJob
-    Notifications::PushJob Notifications::SendEmailJob Notifications::SendSmsJob
-    Mobile::SyncDevicesJob
-    Platform::SyncUsersJob Platform::ExportAuditLogJob
-    Security::RotateKeysJob Security::ScanUploadsJob
-    Legacy::ImportCsvJob Legacy::ExportCsvJob
+    Billing::ChargeSubscriptionJob Billing::SyncInvoicesJob
+    Notifications::PushJob
+    Security::RotateKeysJob
+    Legacy::ExportCsvJob Legacy::ImportCsvJob
   ].freeze
 
   RECURRING_TASKS = {

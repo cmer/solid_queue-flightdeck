@@ -136,12 +136,13 @@ module Flightdeck
         end
 
         def refreshed_state
-          state = params[:state].presence&.to_sym || default_state
+          raw = scalar_param(params[:state])
+          state = raw ? raw.to_sym : default_state
           JobsQuery::STATES.include?(state) ? state : :all
         end
 
         def list_url
-          jobs_path(list_filters.merge(state: params[:state].presence || default_state))
+          jobs_path(list_filters.merge(state: scalar_param(params[:state]) || default_state))
         end
 
         def default_state = :failed
