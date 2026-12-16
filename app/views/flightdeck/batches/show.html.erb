@@ -68,7 +68,7 @@
       <div class="fd-card">
         <div class="fd-card-hd"><h3>Metadata</h3></div>
         <div class="fd-meta-grid">
-          <div><div class="k">Enqueued</div><div class="v"><%= fd_full_time(@batch.enqueued_at || @batch.created_at) %></div></div>
+          <div><div class="k">Enqueued</div><div class="v"><%= fd_full_time(@batch.enqueued_at) %></div></div>
           <div><div class="k">Finished</div><div class="v"><%= @batch.finished_at ? fd_full_time(@batch.finished_at) : "—" %></div></div>
           <div><div class="k">Total jobs</div><div class="v"><%= number_with_delimiter(@batch.total_jobs) %></div></div>
           <div><div class="k">Failed</div><div class="v"><%= number_with_delimiter(@batch.failed_jobs) %></div></div>

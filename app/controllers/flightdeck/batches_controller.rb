@@ -31,7 +31,11 @@ module Flightdeck
       end
 
       def batch_gone
-        redirect_to batches_path, alert: "That batch no longer exists."
+        if request.headers["Turbo-Frame"] == "fd-batch"
+          render :gone, layout: false
+        else
+          redirect_to batches_path, alert: "That batch no longer exists."
+        end
       end
   end
 end

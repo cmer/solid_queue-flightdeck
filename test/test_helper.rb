@@ -11,13 +11,10 @@ require_relative "support/solid_queue_scenario"
 ActiveRecord::Schema.verbose = false
 load Rails.root.join("db", "schema.rb")
 
-# Schema is loaded after boot, so cached column lists (and Solid Queue's
-# Batch.migrated? memo) would otherwise describe the previous process's tables.
+# Schema is loaded after boot, so cached column lists would otherwise describe
+# the previous process's tables.
 SolidQueue::Job.reset_column_information
-if defined?(SolidQueue::Batch)
-  SolidQueue::Batch.reset_column_information
-  SolidQueue::Batch.remove_instance_variable(:@migrated) if SolidQueue::Batch.instance_variable_defined?(:@migrated)
-end
+SolidQueue::Batch.reset_column_information if defined?(SolidQueue::Batch)
 SolidQueue::BatchExecution.reset_column_information if defined?(SolidQueue::BatchExecution)
 
 module Flightdeck

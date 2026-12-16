@@ -20,20 +20,29 @@ module Flightdeck
       description.presence || "Batch ##{id}"
     end
 
+    MIN_VISIBLE_SHARE = 0.5
+
     def completed_share
-      share(completed_jobs)
+      return 0.0 unless completed_jobs.positive? && total_jobs.to_i.positive?
+
+      reserved = (failed_jobs.positive? ? MIN_VISIBLE_SHARE : 0.0) +
+                 (pending_jobs.positive? ? MIN_VISIBLE_SHARE : 0.0)
+      [ [ share(completed_jobs), MIN_VISIBLE_SHARE ].max, 100.0 - reserved ].min.round(2)
     end
 
     def failed_share
-      remaining = 100 - completed_share
-      [ share(failed_jobs), remaining ].min
+      return 0.0 unless failed_jobs.positive? && total_jobs.to_i.positive?
+
+      reserved = pending_jobs.positive? ? MIN_VISIBLE_SHARE : 0.0
+      remaining = (100.0 - completed_share - reserved).round(2)
+      [ [ share(failed_jobs), MIN_VISIBLE_SHARE ].max, remaining ].min.round(2)
     end
 
     private
       def share(count)
-        return 0 if total_jobs.to_i.zero?
+        return 0.0 if total_jobs.to_i.zero?
 
-        [ (count.to_f / total_jobs * 100).round, 100 ].min
+        [ (count.to_f / total_jobs * 100).round(2), 100.0 ].min
       end
   end
 end

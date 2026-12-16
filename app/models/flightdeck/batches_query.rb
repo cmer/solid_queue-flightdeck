@@ -93,7 +93,10 @@ module Flightdeck
 
     private
       def normalize_state(value)
-        state = value.presence&.to_sym || :all
+        return :all if value.blank?
+        raise InvalidState, "unknown batch state #{value.inspect}" unless value.is_a?(String) || value.is_a?(Symbol)
+
+        state = value.to_sym
         raise InvalidState, "unknown batch state #{value.inspect}" unless STATES.include?(state)
 
         state

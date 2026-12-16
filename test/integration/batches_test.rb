@@ -142,15 +142,42 @@ class Flightdeck::BatchesTest < FlightdeckIntegrationTest
     assert_includes response.body, "NotifyBillingSucceededJob"
   end
 
+  test "a pending batch leaves its enqueued time blank instead of showing created_at" do
+    batch = create_batch(description: "Not started", total_jobs: 0, enqueued_at: nil)
+
+    get_fd "/flightdeck/batches"
+
+    assert_response :success
+    assert_select "#fd-batch-#{batch.id} .fd-pill", text: "PENDING"
+    assert_select "#fd-batch-#{batch.id} td.num.dim", text: "—", count: 2
+
+    get_fd "/flightdeck/batches/#{batch.id}"
+
+    assert_response :success
+    assert_select ".fd-meta-grid div", text: /Enqueued—/
+  end
+
   test "a missing batch redirects to the list" do
     get_fd "/flightdeck/batches/999999"
 
     assert_redirected_to "/flightdeck/batches"
   end
 
-  test "an unknown state redirects to the default list" do
-    get_fd "/flightdeck/batches?state=nonsense"
+  test "a missing batch returns a matching turbo frame during live refresh" do
+    get_fd "/flightdeck/batches/999999", headers: { "Turbo-Frame" => "fd-batch" }
 
+    assert_response :success
+    assert_select "turbo-frame#fd-batch[target=_top]" do
+      assert_select ".fd-empty", text: /no longer exists/
+      assert_select "a[href=?]", "/flightdeck/batches"
+    end
+  end
+
+  test "an unknown or array state redirects to the default list" do
+    get_fd "/flightdeck/batches?state=nonsense"
+    assert_redirected_to "/flightdeck/batches"
+
+    get_fd "/flightdeck/batches?state[]=failed"
     assert_redirected_to "/flightdeck/batches"
   end
 

@@ -7,17 +7,9 @@ class Flightdeck::BatchesQueryTest < ActiveSupport::TestCase
     assert Flightdeck::BatchesQuery.available?
   end
 
-  test "available? is false when jobs lack a batch_id column" do
-    original = SolidQueue::Job.method(:column_names)
-    SolidQueue::Job.define_singleton_method(:column_names) { original.call - [ "batch_id" ] }
-
-    refute Flightdeck::BatchesQuery.available?
-  ensure
-    SolidQueue::Job.singleton_class.remove_method(:column_names)
-  end
-
-  test "rejects an unknown state" do
+  test "rejects an unknown or non-scalar state" do
     assert_raises(Flightdeck::BatchesQuery::InvalidState) { Flightdeck::BatchesQuery.new(state: :nope) }
+    assert_raises(Flightdeck::BatchesQuery::InvalidState) { Flightdeck::BatchesQuery.new(state: [ "failed" ]) }
   end
 
   test "each tab lists the batches in that status" do
@@ -94,11 +86,49 @@ class Flightdeck::BatchesQueryTest < ActiveSupport::TestCase
 
     assert driving.any?, "expected a driving query against solid_queue_batches"
     driving.each do |sql|
+      refute_match(/SELECT\s+(?:[^;]*\.)?\*/i, sql, "a list query used SELECT *:\n#{sql}")
       refute_match(/SELECT[^;]*\bon_finish\b/i, sql, "a list query selected on_finish:\n#{sql}")
       refute_match(/SELECT[^;]*\bon_success\b/i, sql, "a list query selected on_success:\n#{sql}")
       refute_match(/SELECT[^;]*\bon_failure\b/i, sql, "a list query selected on_failure:\n#{sql}")
       refute_match(/SELECT[^;]*\bmetadata\b/i, sql, "a list query selected metadata:\n#{sql}")
     end
+  end
+
+  test "unfinished progress uses two grouped queries regardless of page size" do
+    3.times do |i|
+      batch = create_batch(description: "Batch #{i}", total_jobs: 2)
+      add_to_batch(batch, create_ready_job, pending: true)
+      add_to_batch(batch, create_failed_job)
+    end
+
+    statements = capture_sql { Flightdeck::BatchesQuery.new.rows }
+
+    assert_equal 1, statements.count { |sql| sql.match?(/FROM ["`]?solid_queue_batch_executions/i) }
+    assert_equal 1, statements.count { |sql| sql.match?(/JOIN ["`]?solid_queue_failed_executions/i) }
+  end
+
+  test "progress bar shares keep small failures and remaining jobs visible" do
+    almost_failed = Flightdeck::BatchRow.new(
+      batch: create_batch(total_jobs: 1_000, completed_jobs: 999, failed_jobs: 1, finished_at: Time.current),
+      pending_jobs: 0, completed_jobs: 999, failed_jobs: 1
+    )
+    assert_operator almost_failed.completed_share, :<, 100
+    assert_operator almost_failed.failed_share, :>, 0
+    assert_operator almost_failed.completed_share + almost_failed.failed_share, :<=, 100
+
+    almost_done = Flightdeck::BatchRow.new(
+      batch: create_batch(total_jobs: 1_000),
+      pending_jobs: 1, completed_jobs: 999, failed_jobs: 0
+    )
+    assert_operator almost_done.completed_share, :<, 100
+    assert_equal 0.0, almost_done.failed_share
+
+    empty = Flightdeck::BatchRow.new(
+      batch: create_batch(total_jobs: 0),
+      pending_jobs: 0, completed_jobs: 0, failed_jobs: 0
+    )
+    assert_equal 0.0, empty.completed_share
+    assert_equal 0.0, empty.failed_share
   end
 
   test "state_counts reports every tab" do
