@@ -5,10 +5,42 @@ require "test_helper"
 begin
   require "capybara/rails"
   require "capybara/minitest"
+  require "capybara/selenium/driver_specializations/chrome_driver"
   require "selenium-webdriver"
   SYSTEM_TEST_DEPENDENCIES = true
 rescue LoadError
   SYSTEM_TEST_DEPENDENCIES = false
+end
+
+if SYSTEM_TEST_DEPENDENCIES
+  # Chrome 159 tightened CDP URL validation and rejects Capybara 3.40.0's
+  # `Storage.clearDataForOrigin(origin: "*")` during session reset. Clear
+  # cookies via CDP and clear storage on the page's actual origin instead.
+  module Chrome159SessionReset
+    def reset!
+      return unless @browser
+
+      origin = current_origin
+      super
+    rescue Selenium::WebDriver::Error::InvalidArgumentError => error
+      raise unless error.message.include?("* is not a valid URL")
+
+      execute_cdp("Network.clearBrowserCookies")
+      if origin
+        execute_cdp("Storage.clearDataForOrigin", origin: origin, storageTypes: send(:storage_types_to_clear))
+      end
+    end
+
+    private
+      def current_origin
+        uri = URI.parse(current_url.to_s)
+        "#{uri.scheme}://#{uri.host}:#{uri.port}" if uri.scheme&.start_with?("http")
+      rescue URI::InvalidURIError, Selenium::WebDriver::Error::WebDriverError
+        nil
+      end
+  end
+
+  Capybara::Selenium::Driver::ChromeDriver.prepend(Chrome159SessionReset)
 end
 
 # Headless-Chrome tests for the few behaviours that only exist in a browser:
