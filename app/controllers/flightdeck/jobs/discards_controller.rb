@@ -18,8 +18,13 @@ module Flightdeck
         end
 
         def discard_state
-          state = params[:state].presence&.to_sym || :failed
+          raw = scalar_param(params[:state])
+          state = raw ? raw.to_sym : :failed
           DISCARDABLE_STATES.include?(state) ? state : :failed
+        end
+
+        def allowed_action_state?(state)
+          DISCARDABLE_STATES.include?(state)
         end
 
         # A single discard may arrive from any list, so look for the job in every

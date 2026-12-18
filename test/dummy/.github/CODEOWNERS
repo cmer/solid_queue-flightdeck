@@ -1,0 +1,11 @@
+# Used by the Owners tests and by bin/demo.
+/app/jobs/billing/ @acme/billing
+/app/jobs/billing/sync_* @acme/billing @acme/finance
+
+/app/jobs/notifications/ @acme/growth @acme/mobile
+
+/app/jobs/security/ @acme/security @alice
+
+# The last match wins, so the import job is deliberately unowned.
+/app/jobs/legacy/ @acme/platform
+/app/jobs/legacy/import_csv_job.rb

@@ -9,9 +9,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - A Batches page (and a "Part of" card on job detail) when Solid Queue 1.7+ is installed and the optional batches migration has run.
+- An Owners page mapping failed jobs to their CODEOWNERS teams, with search, turned on with `config.codeowners_path`. Its class names and counts open the Failed list, filtered by class and time window.
 
 ### Fixed
 
+- "Retry all matching" on the Failed jobs filter bar now renders outside the GET filter form so it submits as a POST.
 - A list of one job says "1 job" (and "1 failed job") instead of the plural.
 
 ### Security

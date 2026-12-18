@@ -17,6 +17,7 @@ module Flightdeck
 
         def past_tense = "retried"
         def blocked_reason = "failed"
+        def allowed_action_state?(state) = state == :failed
     end
   end
 end

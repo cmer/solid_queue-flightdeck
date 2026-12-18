@@ -14,6 +14,19 @@ class Flightdeck::CspInlineStylesTest < FlightdeckIntegrationTest
     dashboard_paths.each { |path| assert_no_inline_styles(path) }
   end
 
+  test "the owners page renders no inline style attributes whether unconfigured, missing, or configured" do
+    create_failed_job(class_name: "Billing::ChargeSubscriptionJob", failed_at: 20.minutes.ago)
+
+    assert_no_inline_styles("/flightdeck/owners")
+
+    Flightdeck.config.codeowners_path = ".github/NOPE"
+    assert_no_inline_styles("/flightdeck/owners")
+
+    Flightdeck.config.codeowners_path = ".github/CODEOWNERS"
+    assert_no_inline_styles("/flightdeck/owners")
+    assert_no_inline_styles("/flightdeck/owners?owner=billing&q=charge")
+  end
+
   # Guards against the assertion above passing vacuously: the depth bar is the
   # one width that varies per request, so it has to be on the page and non-zero.
   test "the overview renders a non-zero queue depth bar without inline styles" do

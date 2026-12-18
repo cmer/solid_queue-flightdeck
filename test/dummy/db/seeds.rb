@@ -23,6 +23,15 @@ class FlightdeckSeeder
     "low"      => %w[ImageVariantJob Reports::DailyDigestJob CleanupSessionsJob]
   }.freeze
 
+  # Named to exercise single, shared, individual, and explicitly unowned
+  # CODEOWNERS rules on the Owners page.
+  OWNED_FAILURES = %w[
+    Billing::ChargeSubscriptionJob Billing::SyncInvoicesJob
+    Notifications::PushJob
+    Security::RotateKeysJob
+    Legacy::ExportCsvJob Legacy::ImportCsvJob
+  ].freeze
+
   RECURRING_TASKS = {
     "daily_digest"           => [ "0 23 * * *", "Reports::DailyDigestJob" ],
     "sync_inventory"         => [ "*/5 * * * *", "SyncInventoryJob" ],
@@ -44,6 +53,7 @@ class FlightdeckSeeder
 
     seed_fleet
     seed_history
+    seed_owned_failures
     seed_backlog
     seed_recurring
     seed_batches
@@ -95,6 +105,23 @@ class FlightdeckSeeder
             class_name: sample_class(queue), queue_name: queue,
             exception_class: exception_class, message: message,
             created_at: enqueued, failed_at: enqueued + rand(2.0..90.0), executions: rand(1..5)
+          )
+        end
+      end
+    end
+
+    # One failure per Owners window, then a few at random, so every column of
+    # every class has a number to click.
+    def seed_owned_failures
+      OWNED_FAILURES.each do |class_name|
+        ages = [ 30.minutes, 2.hours, 12.hours, 2.days, 5.days ] + Array.new(rand(4)) { rand(1.hour..6.days) }
+
+        ages.each do |age|
+          exception_class, message = ERRORS.sample
+          create_failed_job(
+            class_name: class_name, queue_name: "default",
+            exception_class: exception_class, message: message,
+            created_at: age.ago - 60, failed_at: age.ago, executions: rand(1..5)
           )
         end
       end

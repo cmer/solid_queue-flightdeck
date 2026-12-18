@@ -16,6 +16,19 @@ class Flightdeck::BootTest < ActiveSupport::TestCase
     refute result["adapter_touched"], "an initializer opened a database connection at boot"
   end
 
+  test "configuring codeowners_path (missing or existing) never touches the database or reads the file at boot" do
+    [ ".github/MISSING_CODEOWNERS", ".github/CODEOWNERS" ].each do |path|
+      result = probe(
+        "DATABASE_URL" => "sqlite3:/flightdeck-does-not-exist/nowhere.sqlite3",
+        "FLIGHTDECK_TEST_CODEOWNERS_PATH" => path
+      )
+
+      assert result["booted"], "dummy app failed to boot for #{path}: #{result["error"]} #{result["backtrace"]}"
+      refute result["adapter_touched"], "configuring codeowners_path=#{path} opened a database connection at boot"
+      refute result["codeowners_read"], "codeowners_path=#{path} must not be read at boot"
+    end
+  end
+
   test "a configured base_controller_class becomes the superclass and its filters run" do
     result = probe(
       "FLIGHTDECK_TEST_BASE_CONTROLLER" => "HostBaseController",
@@ -97,6 +110,7 @@ class Flightdeck::BootTest < ActiveSupport::TestCase
         "FLIGHTDECK_USERNAME" => nil,
         "FLIGHTDECK_PASSWORD" => nil,
         "FLIGHTDECK_TEST_BASE_CONTROLLER" => nil,
+        "FLIGHTDECK_TEST_CODEOWNERS_PATH" => nil,
         "FLIGHTDECK_TEST_NAMESPACED_MOUNT" => nil,
         "FLIGHTDECK_PROBE_REQUEST" => nil,
         "FLIGHTDECK_PROBE_MOUNT" => nil,

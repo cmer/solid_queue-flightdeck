@@ -12,6 +12,7 @@ begin
   require_relative "../dummy/config/environment"
   result["booted"] = true
   result["adapter_touched"] = ActiveRecord::Base.connection_pool.connected?
+  result["codeowners_read"] = !!(defined?(Flightdeck::Codeowners) && Flightdeck::Codeowners.instance_variable_get(:@current))
   result["base_controller"] = Flightdeck::ApplicationController.superclass.name
 
   if ENV["FLIGHTDECK_PROBE_UNMIGRATED_BATCHES"].present?

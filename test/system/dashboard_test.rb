@@ -232,6 +232,40 @@ class Flightdeck::DashboardSystemTest < ApplicationSystemTestCase
     assert SolidQueue::ReadyExecution.exists?(job_id: job.id), "the job should be ready again"
   end
 
+  test "retry and discard all matching buttons POST cleanly with class and window filters" do
+    matching_retry = create_failed_job(class_name: "AlphaJob", failed_at: 20.minutes.ago)
+    older_alpha = create_failed_job(class_name: "AlphaJob", failed_at: 3.hours.ago)
+    other_class = create_failed_job(class_name: "BetaJob", failed_at: 20.minutes.ago)
+
+    visit "/flightdeck/jobs?state=failed&class_name=AlphaJob&failed_within=1h"
+    assert_selector "#fd-job-#{matching_retry.id}"
+
+    within(".fd-filterbar-actions") do
+      accept_confirm { click_button "Retry all matching" }
+    end
+
+    assert_selector "#fd-toasts .fd-toast", text: /Retried 1 job/
+    refute_includes current_url, "authenticity_token"
+    assert SolidQueue::ReadyExecution.exists?(job_id: matching_retry.id)
+    assert SolidQueue::FailedExecution.exists?(job_id: older_alpha.id)
+    assert SolidQueue::FailedExecution.exists?(job_id: other_class.id)
+
+    matching_discard = create_failed_job(class_name: "AlphaJob", failed_at: 20.minutes.ago)
+
+    visit "/flightdeck/jobs?state=failed&class_name=AlphaJob&failed_within=1h"
+    assert_selector "#fd-job-#{matching_discard.id}"
+
+    within(".fd-filterbar-actions") do
+      accept_confirm { click_button "Discard all matching" }
+    end
+
+    assert_selector "#fd-toasts .fd-toast", text: /Discarded 1 job/
+    refute_includes current_url, "authenticity_token"
+    assert_nil SolidQueue::Job.find_by(id: matching_discard.id)
+    assert SolidQueue::FailedExecution.exists?(job_id: older_alpha.id)
+    assert SolidQueue::FailedExecution.exists?(job_id: other_class.id)
+  end
+
   test "the LIVE switch pauses and resumes polling" do
     create_ready_job
 

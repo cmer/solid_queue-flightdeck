@@ -82,7 +82,8 @@ module Flightdeck
     def fd_nav_active?(state)
       return false unless controller_name == "jobs" && action_name == "index"
 
-      current = params[:state].presence&.to_sym || :all
+      raw = params[:state]
+      current = raw.is_a?(String) && raw.present? ? raw.to_sym : :all
       current == state
     end
 

@@ -71,15 +71,22 @@ module Flightdeck
     end
 
     private
+      LIST_FILTER_KEYS = %i[class_name queue_name q failed_within].freeze
+
       # The filter set that identifies a list. Carried through pagination links,
       # frame refreshes and "apply to all matching" so that every one of them is
       # looking at exactly the same set of rows.
       def list_filters
         @list_filters ||= {
-          class_name: params[:class_name].presence,
-          queue_name: params[:queue_name].presence,
-          q: params[:q].presence
+          class_name: scalar_param(params[:class_name]),
+          queue_name: scalar_param(params[:queue_name]),
+          q: scalar_param(params[:q]),
+          failed_within: scalar_param(params[:failed_within])&.presence_in(JobsQuery::FAILED_WINDOWS.keys)
         }.compact
+      end
+
+      def scalar_param(value)
+        value.is_a?(String) ? value.presence : nil
       end
 
       # Read per request, like the rest of the auth config, so nothing is

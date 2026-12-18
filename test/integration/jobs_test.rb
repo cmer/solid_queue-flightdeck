@@ -205,4 +205,72 @@ class Flightdeck::JobsTest < FlightdeckIntegrationTest
 
     assert_redirected_to "/flightdeck/jobs"
   end
+
+  test "the failed list shows the class and window it arrived with, and Filter keeps them" do
+    create_failed_job(class_name: "AlphaJob", failed_at: 30.minutes.ago)
+
+    get_fd "/flightdeck/jobs?state=failed&class_name=AlphaJob&failed_within=1h"
+
+    assert_select ".fd-chip", text: "AlphaJob"
+    assert_select ".fd-chip", text: "failed in last 1h"
+    assert_select ".fd-filterbar form input[type=hidden][name=class_name][value=AlphaJob]"
+    assert_select ".fd-filterbar form input[type=hidden][name=failed_within][value='1h']"
+  end
+
+  test "bulk buttons and tabs carry the window" do
+    create_failed_job(failed_at: 30.minutes.ago)
+
+    get_fd "/flightdeck/jobs?state=failed&failed_within=1h"
+
+    assert_select "form[action*=?]", "failed_within=1h", minimum: 2
+    assert_select ".fd-statetabs a[href*=?]", "failed_within=1h", count: Flightdeck::JobsQuery::STATES.size
+
+    document = Nokogiri::HTML5(response.body)
+    assert_empty document.css("form form"), "bulk action forms must not be nested inside the GET filter form"
+    actions = document.css(".fd-filterbar-actions form[method=post]").map { |form| form["action"] }
+    assert_equal 2, actions.size
+    assert actions.any? { |action| action.include?("/jobs/retry") && action.include?("failed_within=1h") }
+    assert actions.any? { |action| action.include?("/jobs/discard") && action.include?("failed_within=1h") }
+  end
+
+  test "an unknown window is dropped, not carried along" do
+    create_failed_job(failed_at: 30.days.ago)
+
+    get_fd "/flightdeck/jobs?state=failed&failed_within=99y"
+
+    assert_response :success
+    assert_select "form[action*=?]", "failed_within", count: 0
+  end
+
+  test "pagination links preserve class_name and failed_within filters" do
+    4.times { create_failed_job(class_name: "AlphaJob", failed_at: 20.minutes.ago) }
+    original_per_page = Flightdeck.config.per_page
+    Flightdeck.config.per_page = 2
+
+    get_fd "/flightdeck/jobs?state=failed&class_name=AlphaJob&failed_within=1h"
+
+    assert_response :success
+    assert_select ".fd-pager a[href*='class_name=AlphaJob'][href*='failed_within=1h'][href*='before_id=']", 1
+  ensure
+    Flightdeck.config.per_page = original_per_page
+  end
+
+  test "non-scalar filter and state parameters never raise" do
+    create_failed_job(class_name: "AlphaJob", failed_at: 20.minutes.ago)
+
+    get_fd "/flightdeck/jobs", params: {
+      state: "failed",
+      class_name: [ "AlphaJob" ],
+      queue_name: [ "default" ],
+      q: [ "Alpha" ],
+      failed_within: [ "1h" ]
+    }
+
+    assert_response :success
+    assert_select "td.cls a", text: "AlphaJob"
+
+    get_fd "/flightdeck/jobs", params: { state: [ "failed" ] }
+
+    assert_redirected_to "/flightdeck/jobs"
+  end
 end

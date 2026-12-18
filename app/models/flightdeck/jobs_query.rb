@@ -23,18 +23,28 @@ module Flightdeck
     ARGUMENTS_PREVIEW_BYTES = 800
     ERROR_PREVIEW_BYTES = 1_000
 
+    # Lengths of the "failed within" filter, also the Owners page columns.
+    FAILED_WINDOWS = {
+      "1h" => 1.hour,
+      "3h" => 3.hours,
+      "24h" => 24.hours,
+      "3d" => 3.days,
+      "7d" => 7.days
+    }.freeze
+
     class InvalidState < ArgumentError; end
 
-    attr_reader :state, :class_name, :queue_name, :q, :batch_id, :before_id, :limit, :count_cap
+    attr_reader :state, :class_name, :queue_name, :q, :batch_id, :failed_within, :before_id, :limit, :count_cap
 
-    def initialize(state: :all, class_name: nil, queue_name: nil, q: nil, batch_id: nil,
+    def initialize(state: :all, class_name: nil, queue_name: nil, q: nil, batch_id: nil, failed_within: nil,
                    before_id: nil, limit: nil, count_cap: nil)
       @state = normalize_state(state)
-      @class_name = class_name.presence
-      @queue_name = queue_name.presence
-      @q = q.presence
-      @batch_id = batch_id.presence && Integer(batch_id, exception: false)
-      @before_id = before_id.presence && Integer(before_id, exception: false)
+      @class_name = scalar_string(class_name)
+      @queue_name = scalar_string(queue_name)
+      @q = scalar_string(q)
+      @batch_id = scalar_integer(batch_id)
+      @failed_within = scalar_string(failed_within)&.presence_in(FAILED_WINDOWS.keys)
+      @before_id = scalar_integer(before_id)
       @limit = (limit || Flightdeck.config.per_page).to_i.clamp(1, 200)
       @count_cap = (count_cap || Flightdeck.config.count_cap).to_i
     end
@@ -67,7 +77,7 @@ module Flightdeck
     def count_capped? = count >= count_cap
 
     def filters?
-      class_name.present? || queue_name.present? || q.present? || batch_id.present?
+      class_name.present? || queue_name.present? || q.present? || batch_id.present? || failed_within.present?
     end
 
     # The filtered relation with no ordering, limit or cursor — what bulk
@@ -98,14 +108,29 @@ module Flightdeck
       # Only the filters change what a count means — the cursor and page size do
       # not, so they are deliberately absent from the key.
       def cache_filters
-        { class_name: class_name, queue_name: queue_name, q: q, batch_id: batch_id }
+        { class_name: class_name, queue_name: queue_name, q: q, batch_id: batch_id, failed_within: failed_within }
       end
 
       def normalize_state(value)
-        state = value.presence&.to_sym || :all
+        return :all if value.blank?
+        raise InvalidState, "unknown job state #{value.inspect}" unless value.is_a?(String) || value.is_a?(Symbol)
+
+        state = value.to_sym
         raise InvalidState, "unknown job state #{value.inspect}" unless STATES.include?(state)
 
         state
+      end
+
+      def scalar_string(value)
+        return nil unless value.is_a?(String) || value.is_a?(Symbol)
+
+        value.to_s.presence
+      end
+
+      def scalar_integer(value)
+        return nil unless value.is_a?(Integer) || value.is_a?(String)
+
+        Integer(value, exception: false)
       end
 
       def build_rows
@@ -208,8 +233,21 @@ module Flightdeck
         relation = relation.where(queue_table[:queue_name].eq(queue_name)) if queue_name
         relation = relation.where(jobs_table[:class_name].matches("#{escape_like(q)}%", nil, true)) if q
         relation = relation.where(jobs_table[:batch_id].eq(batch_id)) if batch_id && batch_column?
+        relation = apply_failed_within(relation) if failed_within
 
         relation
+      end
+
+      # Only failed jobs can have failed recently, so every other state is empty
+      # and the tabs add up.
+      def apply_failed_within(relation)
+        recent = SolidQueue::FailedExecution.where(created_at: (Time.current.utc - FAILED_WINDOWS.fetch(failed_within))..)
+
+        case state
+        when :failed then relation.merge(recent)
+        when :all then relation.where(id: recent.select(:job_id))
+        else relation.none
+        end
       end
 
       def join_jobs?
