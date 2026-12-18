@@ -16,15 +16,17 @@ class Flightdeck::BootTest < ActiveSupport::TestCase
     refute result["adapter_touched"], "an initializer opened a database connection at boot"
   end
 
-  test "configuring codeowners_path (even to a missing file) never touches the database or fails at boot" do
-    result = probe(
-      "DATABASE_URL" => "sqlite3:/flightdeck-does-not-exist/nowhere.sqlite3",
-      "FLIGHTDECK_TEST_CODEOWNERS_PATH" => ".github/MISSING_CODEOWNERS"
-    )
+  test "configuring codeowners_path (missing or existing) never touches the database or reads the file at boot" do
+    [ ".github/MISSING_CODEOWNERS", ".github/CODEOWNERS" ].each do |path|
+      result = probe(
+        "DATABASE_URL" => "sqlite3:/flightdeck-does-not-exist/nowhere.sqlite3",
+        "FLIGHTDECK_TEST_CODEOWNERS_PATH" => path
+      )
 
-    assert result["booted"], "dummy app failed to boot: #{result["error"]} #{result["backtrace"]}"
-    refute result["adapter_touched"], "configuring codeowners_path opened a database connection at boot"
-    refute result["codeowners_read"], "codeowners_path must not be read at boot"
+      assert result["booted"], "dummy app failed to boot for #{path}: #{result["error"]} #{result["backtrace"]}"
+      refute result["adapter_touched"], "configuring codeowners_path=#{path} opened a database connection at boot"
+      refute result["codeowners_read"], "codeowners_path=#{path} must not be read at boot"
+    end
   end
 
   test "a configured base_controller_class becomes the superclass and its filters run" do

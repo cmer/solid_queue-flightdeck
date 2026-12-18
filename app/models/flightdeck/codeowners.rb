@@ -90,7 +90,9 @@ module Flightdeck
       end
 
       file = relative_source_file(class_name)
-      owners = file ? owners_for_path(file) : []
+      return [] unless file
+
+      owners = owners_for_path(file)
 
       @class_owners_mutex.synchronize do
         return @class_owners[class_name] if @class_owners.key?(class_name)
@@ -140,7 +142,10 @@ module Flightdeck
             end
 
           candidate = File.join(dir, "#{ActiveSupport::Inflector.underscore(relative_class)}.rb")
-          return candidate.delete_prefix("#{root}/") if File.file?(candidate)
+          next unless File.file?(candidate)
+
+          real = File.realpath(candidate)
+          return real.delete_prefix("#{root}/") if real.start_with?("#{root}/")
         end
 
         nil
@@ -231,11 +236,8 @@ module Flightdeck
 
         labels = raw_owners.index_with do |owner|
           short = short_name(owner)
-          if by_short[short].size > 1 || short == OwnerFailures::UNOWNED
-            owner.delete_prefix("@")
-          else
-            short
-          end
+          candidate = by_short[short].size > 1 || short == OwnerFailures::UNOWNED ? owner.delete_prefix("@") : short
+          candidate == OwnerFailures::UNOWNED ? owner : candidate
         end
 
         raw_owners.group_by { |owner| labels[owner] }.each_value do |colliding|
@@ -261,7 +263,7 @@ module Flightdeck
 
         return /\A.*\z/ if glob.empty?
 
-        direct_children_only = !trailing_slash && (pattern == "/*" || glob.end_with?("/*"))
+        direct_children_only = !trailing_slash && !trailing_double_star && (pattern == "/*" || glob.end_with?("/*"))
         descendants =
           if direct_children_only
             ""

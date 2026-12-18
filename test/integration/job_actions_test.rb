@@ -175,6 +175,59 @@ class Flightdeck::JobActionsTest < FlightdeckIntegrationTest
     assert_not_nil SolidQueue::Job.find_by(id: keep.id)
   end
 
+  test "bulk retry and discard fail closed on malformed or unknown filters" do
+    jobs = [
+      create_failed_job(class_name: "AlphaJob", failed_at: 30.minutes.ago),
+      create_failed_job(class_name: "BetaJob", failed_at: 2.days.ago)
+    ]
+
+    bad_params = [
+      { scope: "all", state: "failed", class_name: [ "AlphaJob" ] },
+      { scope: "all", state: "failed", class_name: "   " },
+      { scope: "all", state: "failed", class_name: "" },
+      { scope: "all", state: "failed", class_name: nil },
+      { scope: "all", state: "failed", failed_within: [ "1h" ] },
+      { scope: "all", state: "failed", failed_within: "99y" },
+      { scope: "all", state: "failed", failed_within: "" },
+      { scope: "all", state: "failed", failed_within: " " },
+      { scope: "all", state: "failed", queue_name: { nested: "default" } },
+      { scope: "all", state: "failed", queue_name: "  " },
+      { scope: "all", state: "failed", q: [ "Alpha" ] },
+      { scope: "all", state: "failed", q: "\t" },
+      { scope: "all", state: [ "failed" ] },
+      { scope: "all", state: " " },
+      { scope: "all", state: "" },
+      { scope: "all", state: "ready_typo" },
+      { scope: "all", id: jobs.first.id, failed_within: "99y" },
+      { id: jobs.first.id },
+      { job_ids: [ jobs.first.id ], state: [ "failed" ] },
+      { job_ids: [ jobs.first.id ], state: "failed", class_name: [ "AlphaJob" ] }
+    ]
+
+    %w[/flightdeck/jobs/retry /flightdeck/jobs/discard].each do |path|
+      bad_params.each do |params|
+        post_fd path, params: params
+
+        assert_response :redirect, "#{path} #{params.inspect} should redirect without mutating"
+        assert_match(/invalid filter/i, flash[:alert].to_s)
+        jobs.each do |job|
+          assert in_table?(SolidQueue::FailedExecution, job),
+                 "#{path} #{params.inspect} mutated job #{job.id}"
+        end
+      end
+    end
+
+    post_fd "/flightdeck/jobs/retry", params: { scope: "all", state: "ready" }
+    assert_match(/invalid filter/i, flash[:alert].to_s)
+    jobs.each { |job| assert in_table?(SolidQueue::FailedExecution, job) }
+
+    post_fd "/flightdeck/jobs/discard",
+            params: { scope: "all", state: "failed", class_name: nil },
+            as: :json
+    assert_match(/invalid filter/i, flash[:alert].to_s)
+    jobs.each { |job| assert in_table?(SolidQueue::FailedExecution, job) }
+  end
+
   # --- turbo streams --------------------------------------------------------
 
   test "a turbo stream request answers with a toast and a refreshed list" do

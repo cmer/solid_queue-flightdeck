@@ -213,8 +213,8 @@ class Flightdeck::JobsTest < FlightdeckIntegrationTest
 
     assert_select ".fd-chip", text: "AlphaJob"
     assert_select ".fd-chip", text: "failed in last 1h"
-    assert_select "form.fd-filterbar input[type=hidden][name=class_name][value=AlphaJob]"
-    assert_select "form.fd-filterbar input[type=hidden][name=failed_within][value='1h']"
+    assert_select ".fd-filterbar form input[type=hidden][name=class_name][value=AlphaJob]"
+    assert_select ".fd-filterbar form input[type=hidden][name=failed_within][value='1h']"
   end
 
   test "bulk buttons and tabs carry the window" do
@@ -224,6 +224,13 @@ class Flightdeck::JobsTest < FlightdeckIntegrationTest
 
     assert_select "form[action*=?]", "failed_within=1h", minimum: 2
     assert_select ".fd-statetabs a[href*=?]", "failed_within=1h", count: Flightdeck::JobsQuery::STATES.size
+
+    document = Nokogiri::HTML5(response.body)
+    assert_empty document.css("form form"), "bulk action forms must not be nested inside the GET filter form"
+    actions = document.css(".fd-filterbar-actions form[method=post]").map { |form| form["action"] }
+    assert_equal 2, actions.size
+    assert actions.any? { |action| action.include?("/jobs/retry") && action.include?("failed_within=1h") }
+    assert actions.any? { |action| action.include?("/jobs/discard") && action.include?("failed_within=1h") }
   end
 
   test "an unknown window is dropped, not carried along" do

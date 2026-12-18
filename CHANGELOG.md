@@ -13,6 +13,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- "Retry all matching" on the Failed jobs filter bar now renders outside the GET filter form so it submits as a POST.
 - A list of one job says "1 job" (and "1 failed job") instead of the plural.
 
 ### Security

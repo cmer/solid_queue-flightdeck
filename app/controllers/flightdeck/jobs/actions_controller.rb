@@ -14,8 +14,10 @@ module Flightdeck
       include Toasts
 
       def create
-        if params[:id].present?
-          act_on_single
+        if member_job_id.present?
+          act_on_single(member_job_id)
+        elsif params.key?(:id)
+          toast("Invalid filter parameters.", level: :error)
         elsif params[:scope] == "all"
           act_on_all_matching
         else
@@ -52,12 +54,16 @@ module Flightdeck
           target_relation.find_by(job_id: job_id)
         end
 
-        def act_on_single
-          execution = find_single(params[:id])
+        def member_job_id
+          request.path_parameters[:id]
+        end
+
+        def act_on_single(job_id)
+          execution = find_single(job_id)
           return toast("That job is no longer #{blocked_reason}.", level: :error) unless execution
 
           apply(execution)
-          toast "#{past_tense.capitalize} job ##{params[:id]}."
+          toast "#{past_tense.capitalize} job ##{job_id}."
         rescue SolidQueue::Execution::UndiscardableError => error
           toast error.message, level: :error
         end
@@ -66,6 +72,8 @@ module Flightdeck
         # trusted: between rendering the page and clicking the button a worker
         # may have retried, finished or discarded any of them.
         def act_on_selected
+          return toast("Invalid filter parameters.", level: :error) if invalid_action_filters?
+
           ids = Array(params[:job_ids]).map { |id| Integer(id, exception: false) }.compact.uniq
           return toast("Nothing selected.", level: :error) if ids.empty?
 
@@ -92,9 +100,41 @@ module Flightdeck
         end
 
         def act_on_all_matching
+          return toast("Invalid filter parameters.", level: :error) if invalid_action_filters?
+
           result = BulkAction.new(relation: target_relation).call { |execution| apply(execution) }
 
           toast bulk_message(result), continuable: result.remaining?
+        end
+
+        # Fail closed on destructive bulk actions: dropping a malformed filter
+        # (e.g. `class_name[]=AlphaJob` or `failed_within=99y`) would silently
+        # widen "all matching" to the entire queue.
+        def invalid_action_filters?
+          invalid_action_state? || LIST_FILTER_KEYS.any? { |key| invalid_filter_param?(key) }
+        end
+
+        def invalid_filter_param?(key)
+          return false unless params.key?(key)
+
+          raw = params[key]
+          return true unless raw.is_a?(String) && raw.present?
+          return !JobsQuery::FAILED_WINDOWS.key?(raw) if key == :failed_within
+
+          false
+        end
+
+        def invalid_action_state?
+          return false unless params.key?(:state)
+
+          raw = params[:state]
+          return true unless raw.is_a?(String) && raw.present?
+
+          !allowed_action_state?(raw.to_sym)
+        end
+
+        def allowed_action_state?(state)
+          JobsQuery::STATES.include?(state)
         end
 
         def bulk_message(result)

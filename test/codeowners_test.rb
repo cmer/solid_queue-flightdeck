@@ -115,6 +115,14 @@ class Flightdeck::CodeownersTest < ActiveSupport::TestCase
     root_all = codeowners("/** @all\n")
     assert_equal %w[all], root_all.owners_for_path("README.md")
     assert_equal %w[all], root_all.owners_for_path("app/jobs/a.rb")
+
+    wildcard_nested = codeowners("/app/jobs/*/** @nested\n")
+    assert_equal %w[nested], wildcard_nested.owners_for_path("app/jobs/billing/job.rb")
+    assert_empty wildcard_nested.owners_for_path("app/jobs/job.rb")
+
+    root_nested = codeowners("/*/** @sub\n")
+    assert_equal %w[sub], root_nested.owners_for_path("app/job.rb")
+    assert_empty root_nested.owners_for_path("job.rb")
   end
 
   test "escaped wildcards are literal" do
@@ -141,12 +149,14 @@ class Flightdeck::CodeownersTest < ActiveSupport::TestCase
       /app/jobs/b/ @org-b/platform
       /app/jobs/c/ @acme/alice @alice
       /app/jobs/d/ @acme/Unowned
+      /app/jobs/e/ @Unowned
     TEXT
 
     assert_equal %w[org-a/platform billing], owners.owners_for_path("app/jobs/a/job.rb")
     assert_equal %w[org-b/platform], owners.owners_for_path("app/jobs/b/job.rb")
     assert_equal %w[acme/alice alice], owners.owners_for_path("app/jobs/c/job.rb")
     assert_equal %w[acme/Unowned], owners.owners_for_path("app/jobs/d/job.rb")
+    assert_equal %w[@Unowned], owners.owners_for_path("app/jobs/e/job.rb")
   end
 
   test "a job class resolves through the file that defines it" do
@@ -184,6 +194,28 @@ class Flightdeck::CodeownersTest < ActiveSupport::TestCase
     end
   end
 
+  test "autoload-path resolution ignores symlinks pointing outside the repository" do
+    Dir.mktmpdir do |outside|
+      Dir.mktmpdir do |dir|
+        root = File.realpath(dir)
+        outside_real = File.realpath(outside)
+        FileUtils.mkdir_p(File.join(root, ".github"))
+        FileUtils.mkdir_p(File.join(root, "app/jobs"))
+        File.write(File.join(root, ".github/CODEOWNERS"), "/app/jobs/external/ @acme/ext\n")
+        File.write(File.join(outside_real, "sync_job.rb"), "module External; class SyncJob; end; end\n")
+        File.symlink(outside_real, File.join(root, "app/jobs/external"))
+
+        owners = Flightdeck::Codeowners.new(
+          File.read(File.join(root, ".github/CODEOWNERS")),
+          path: File.join(root, ".github/CODEOWNERS")
+        )
+        owners.define_singleton_method(:autoload_roots) { [ [ File.join(root, "app/jobs"), nil ] ] }
+
+        assert_empty owners.owners_for_class("External::SyncJob")
+      end
+    end
+  end
+
   test "class resolution falls back to already-loaded constants defined in non-standard paths" do
     Dir.mktmpdir do |dir|
       root = File.realpath(dir)
@@ -202,6 +234,29 @@ class Flightdeck::CodeownersTest < ActiveSupport::TestCase
       assert_equal %w[custom], owners.owners_for_class("FlightdeckCustomOuter::InnerJob")
     ensure
       Object.send(:remove_const, :FlightdeckCustomOuter) if Object.const_defined?(:FlightdeckCustomOuter, false)
+    end
+  end
+
+  test "unresolved classes are not negatively cached before they are loaded" do
+    Dir.mktmpdir do |dir|
+      root = File.realpath(dir)
+      FileUtils.mkdir_p(File.join(root, ".github"))
+      FileUtils.mkdir_p(File.join(root, "lib/custom"))
+      File.write(File.join(root, ".github/CODEOWNERS"), "/lib/custom/ @acme/late\n")
+      source_file = File.join(root, "lib/custom/late_jobs.rb")
+      File.write(source_file, "module FlightdeckLateOuter; class LateJob; end; end\n")
+
+      owners = Flightdeck::Codeowners.new(
+        File.read(File.join(root, ".github/CODEOWNERS")),
+        path: File.join(root, ".github/CODEOWNERS")
+      )
+
+      assert_empty owners.owners_for_class("FlightdeckLateOuter::LateJob")
+
+      load source_file
+      assert_equal %w[late], owners.owners_for_class("FlightdeckLateOuter::LateJob")
+    ensure
+      Object.send(:remove_const, :FlightdeckLateOuter) if Object.const_defined?(:FlightdeckLateOuter, false)
     end
   end
 
@@ -232,6 +287,7 @@ class Flightdeck::CodeownersTest < ActiveSupport::TestCase
 
   test "class owners cache stays bounded on arbitrary class names" do
     with_codeowners do |owners|
+      owners.define_singleton_method(:relative_source_file) { |name| "app/jobs/billing/#{name}.rb" }
       limit = Flightdeck::Codeowners::MAX_CLASS_CACHE_ENTRIES
       (limit + 25).times { |i| owners.owners_for_class("Synthetic::Job#{i}") }
 

@@ -71,6 +71,8 @@ module Flightdeck
     end
 
     private
+      LIST_FILTER_KEYS = %i[class_name queue_name q failed_within].freeze
+
       # The filter set that identifies a list. Carried through pagination links,
       # frame refreshes and "apply to all matching" so that every one of them is
       # looking at exactly the same set of rows.

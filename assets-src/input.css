@@ -751,6 +751,7 @@ table.fd-data th.fd-col-actions-lg { width: 150px; }
 .fd-statetabs a.on .ct { background: var(--accent-wash); color: var(--accent-ink); }
 
 .fd-filterbar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+.fd-filterbar-form { display: contents; }
 .fd-filterbar input[type="search"] { flex: 1; min-width: 200px; }
 .fd-filterbar .spacer { flex: 1; }
 

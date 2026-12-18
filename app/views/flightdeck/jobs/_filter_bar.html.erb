@@ -1,27 +1,29 @@
-<%= form_with url: jobs_path, method: :get, class: "fd-filterbar", data: { turbo_action: "advance" } do |form| %>
-  <%= form.hidden_field :state, value: (params[:state] if params[:state].is_a?(String)), id: "fd-filter-state" %>
-  <%= form.hidden_field :class_name, value: query.class_name, id: nil if query.class_name %>
-  <%= form.hidden_field :failed_within, value: query.failed_within, id: nil if query.failed_within %>
-  <%= form.search_field :q, value: query.q,
-        placeholder: "Search job class…",
-        "aria-label": "Search jobs by class name" %>
-  <%= form.text_field :queue_name, value: query.queue_name,
-        placeholder: "Queue", "aria-label": "Filter by queue" %>
-  <%= form.submit "Filter", class: "fd-btn" %>
+<div class="fd-filterbar">
+  <%= form_with url: jobs_path, method: :get, class: "fd-filterbar-form", data: { turbo_action: "advance" } do |form| %>
+    <%= form.hidden_field :state, value: (params[:state] if params[:state].is_a?(String)), id: "fd-filter-state" %>
+    <%= form.hidden_field :class_name, value: query.class_name, id: nil if query.class_name %>
+    <%= form.hidden_field :failed_within, value: query.failed_within, id: nil if query.failed_within %>
+    <%= form.search_field :q, value: query.q,
+          placeholder: "Search job class…",
+          "aria-label": "Search jobs by class name" %>
+    <%= form.text_field :queue_name, value: query.queue_name,
+          placeholder: "Queue", "aria-label": "Filter by queue" %>
+    <%= form.submit "Filter", class: "fd-btn" %>
 
-  <% if query.class_name %><span class="fd-chip off"><%= query.class_name %></span><% end %>
-  <% if query.failed_within %><span class="fd-chip off">failed in last <%= query.failed_within %></span><% end %>
+    <% if query.class_name %><span class="fd-chip off"><%= query.class_name %></span><% end %>
+    <% if query.failed_within %><span class="fd-chip off">failed in last <%= query.failed_within %></span><% end %>
 
-  <% if query.filters? %>
-    <%= link_to jobs_path(state: (params[:state].presence if params[:state].is_a?(String))), class: "fd-chip" do %>
-      clear filters <u>&#10005;</u>
+    <% if query.filters? %>
+      <%= link_to jobs_path(state: (params[:state].presence if params[:state].is_a?(String))), class: "fd-chip" do %>
+        clear filters <u>&#10005;</u>
+      <% end %>
     <% end %>
   <% end %>
 
   <% if query.state == :failed %>
     <span class="spacer"></span>
-    <%# Grouped so the pair wraps as a unit rather than the second button
-        dropping onto a line of its own. %>
+    <%# Grouped outside the GET filter form so neither button_to nests a form
+        (HTML5 drops the inner opening tag) and the pair wraps as a unit. %>
     <div class="fd-filterbar-actions">
       <%= button_to "Retry all matching", bulk_retry_jobs_path(list_filters.merge(scope: "all", state: :failed)),
             class: "fd-btn", form_class: "fd-inline-form",
@@ -31,4 +33,4 @@
             data: { turbo_confirm: "Permanently discard up to #{number_with_delimiter(Flightdeck.config.bulk_action_limit)} failed jobs matching this filter? This cannot be undone." } %>
     </div>
   <% end %>
-<% end %>
+</div>
